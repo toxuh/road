@@ -5,6 +5,7 @@ import {
   ensureSegments,
   getCenterOffsetAtS,
   getRoadWidthAtS,
+  type Segment,
 } from "../lib/road";
 import { Car, updateCar } from "../lib/physics";
 import {
@@ -24,37 +25,12 @@ type Props = {
     movingProb?: number;
     sizeMin?: number;
     sizeMax?: number;
+    maxCount?: number;
+    speedMultiplier?: number;
   };
   onCrash?: () => void;
   onDistance?: (meters: number) => void;
   resetSignal?: number;
-};
-
-const getCarAABB = (cx: number, cy: number, car: Car) => {
-  const hw = car.width / 2;
-  const hh = car.height / 2;
-  const corners = [
-    { x: -hw, y: -hh },
-    { x: hw, y: -hh },
-    { x: hw, y: hh },
-    { x: -hw, y: hh },
-  ];
-  const sin = Math.sin(car.angle);
-  const cos = Math.cos(car.angle);
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let i = 0; i < corners.length; i++) {
-    const p = corners[i];
-    const rx = p.x * cos - p.y * sin + cx;
-    const ry = p.x * sin + p.y * cos + cy;
-    minX = Math.min(minX, rx);
-    maxX = Math.max(maxX, rx);
-    minY = Math.min(minY, ry);
-    maxY = Math.max(maxY, ry);
-  }
-  return { left: minX, right: maxX, top: minY, bottom: maxY };
 };
 
 const CanvasRenderer = ({
@@ -92,7 +68,7 @@ const CanvasRenderer = ({
       turnAccel: Math.PI * 2,
       angularDamping: 4,
     };
-    const segments = [];
+    const segments: Segment[] = [];
     const totalLengthRef = { value: 0 };
     let pathScroll = 0;
     const keys = { left: false, right: false };
@@ -145,6 +121,8 @@ const CanvasRenderer = ({
         obsOpts,
       );
       const centerAtCar = getCenterOffsetAtS(segments, pathScroll);
+      const centerElev = getElevationAtS(segments, pathScroll);
+      const roadShade = Math.max(0.2, 1 - Math.abs(centerElev) / 200);
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = "#6fc3df";
       ctx.fillRect(0, 0, w, h);
@@ -165,7 +143,9 @@ const CanvasRenderer = ({
       for (let i = rightPoints.length - 1; i >= 0; i--)
         ctx.lineTo(rightPoints[i].x, rightPoints[i].y);
       ctx.closePath();
-      ctx.fillStyle = "#2b2b2b";
+      const baseRoad = 43;
+      const rv = Math.max(0, Math.min(255, Math.floor(baseRoad * roadShade)));
+      ctx.fillStyle = `rgb(${rv},${rv},${rv})`;
       ctx.fill();
       ctx.strokeStyle = "#111";
       ctx.lineWidth = 4;
@@ -240,8 +220,6 @@ const CanvasRenderer = ({
         }
       }
       if (crashed) return;
-      const centerElev = getElevationAtS(segments, pathScroll);
-      const roadShade = Math.max(0.2, 1 - Math.abs(centerElev) / 200);
       const wallLeftX = w / 2 + centerAtCar - road.width / 2;
       const wallRightX = w / 2 + centerAtCar + road.width / 2;
       ctx.fillStyle = "#a8dadc";
@@ -298,15 +276,7 @@ const CanvasRenderer = ({
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
     };
-  }, [
-    roadWidth,
-    carSpeed,
-    resetSignal,
-    obsOpts?.spacing,
-    obsOpts?.movingProb,
-    obsOpts?.sizeMin,
-    obsOpts?.sizeMax,
-  ]);
+  }, [roadWidth, carSpeed, resetSignal, obsOpts, onCrash, onDistance]);
 
   return <canvas ref={ref} className="w-full h-full block" />;
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback, useEffect } from "react";
 import SettingsPanel from "../components/SettingsPanel";
 import CanvasRenderer from "../components/CanvasRenderer";
 
@@ -13,8 +13,16 @@ const Home = () => {
   const [gameOver, setGameOver] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const [meters, setMeters] = useState(0);
-  const onCrash = () => setGameOver(true);
-  const onDistance = (m: number) => setMeters(m);
+  const onCrash = useCallback(() => setGameOver(true), []);
+  const onDistance = useCallback((m: number) => setMeters(m), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "?") setShowHelp((s) => !s);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <div className="fixed inset-0">
       <CanvasRenderer

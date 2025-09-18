@@ -20,6 +20,8 @@ export const ensureObstacles = (
     movingProb?: number;
     sizeMin?: number;
     sizeMax?: number;
+    maxCount?: number;
+    speedMultiplier?: number;
   } = {},
 ) => {
   const spacing = opts.spacing ?? 400;
