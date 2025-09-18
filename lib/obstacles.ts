@@ -12,15 +12,25 @@ export const ensureObstacles = (
   sStart: number,
   sMax: number,
   roadWidth: number,
+  opts: {
+    spacing?: number;
+    movingProb?: number;
+    sizeMin?: number;
+    sizeMax?: number;
+  } = {},
 ) => {
+  const spacing = opts.spacing ?? 400;
+  const movingProb = opts.movingProb ?? 0.25;
+  const sizeMin = opts.sizeMin ?? 24;
+  const sizeMax = opts.sizeMax ?? 64;
   while (obstacles.length === 0 || obstacles[obstacles.length - 1].s < sMax) {
     const lastS =
       obstacles.length === 0 ? sStart : obstacles[obstacles.length - 1].s;
-    const s = lastS + 200 + Math.random() * 800;
+    const s = lastS + spacing * (0.5 + Math.random());
     const offset = (Math.random() * 2 - 1) * (roadWidth / 2 - 40);
-    const w = 24 + Math.random() * 40;
-    const h = 24 + Math.random() * 40;
-    const moving = Math.random() < 0.25;
+    const w = sizeMin + Math.random() * (sizeMax - sizeMin);
+    const h = sizeMin + Math.random() * (sizeMax - sizeMin);
+    const moving = Math.random() < movingProb;
     const vx = moving ? (Math.random() * 2 - 1) * 60 : 0;
     obstacles.push({ s, offset, w, h, vx, moving });
   }

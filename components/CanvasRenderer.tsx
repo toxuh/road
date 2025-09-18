@@ -17,6 +17,12 @@ type Props = {
   roadWidth: number;
   carSpeed: number;
   obstacleCount?: number;
+  obsOpts?: {
+    spacing?: number;
+    movingProb?: number;
+    sizeMin?: number;
+    sizeMax?: number;
+  };
 };
 
 const getCarAABB = (cx: number, cy: number, car: Car) => {
@@ -46,7 +52,7 @@ const getCarAABB = (cx: number, cy: number, car: Car) => {
   return { left: minX, right: maxX, top: minY, bottom: maxY };
 };
 
-const CanvasRenderer = ({ roadWidth, carSpeed }: Props) => {
+const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -114,7 +120,13 @@ const CanvasRenderer = ({ roadWidth, carSpeed }: Props) => {
       const forward = updateCar(car, keys, dt);
       pathScroll += forward;
       updateObstacles(obstacles, dt);
-      ensureObstacles(obstacles, pathScroll, pathScroll + h + 400, road.width);
+      ensureObstacles(
+        obstacles,
+        pathScroll,
+        pathScroll + h + 400,
+        road.width,
+        obsOpts,
+      );
       const centerAtCar = getCenterOffsetAtS(segments, pathScroll);
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = "#6fc3df";
@@ -143,7 +155,7 @@ const CanvasRenderer = ({ roadWidth, carSpeed }: Props) => {
       ctx.stroke();
       const period = road.stripeHeight + road.stripeGap;
       const sMin = pathScroll + car.y - h;
-      const sMax = pathScroll + car.y;
+      const sMax = pathScroll + car.y + h;
       const start = Math.floor(sMin / period) * period;
       for (let s = start; s < sMax + period; s += period) {
         const stripeS = s;
@@ -153,6 +165,19 @@ const CanvasRenderer = ({ roadWidth, carSpeed }: Props) => {
         const cx = w / 2 + getCenterOffsetAtS(segments, stripeS);
         ctx.fillStyle = "#fff700";
         ctx.fillRect(cx - 6, stripeY, 12, road.stripeHeight);
+      }
+
+      // center dashed line that moves with the road
+      const dashH = 18;
+      const gap = 18;
+      const dashPeriod = dashH + gap;
+      const sStart = Math.floor((pathScroll - h) / dashPeriod) * dashPeriod;
+      for (let s = sStart; s < pathScroll + h + dashPeriod; s += dashPeriod) {
+        const y = car.y + pathScroll - s;
+        if (y < -dashH || y > h + dashH) continue;
+        const cx = w / 2 + getCenterOffsetAtS(segments, s);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - 2, y - dashH / 2, 4, dashH);
       }
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];

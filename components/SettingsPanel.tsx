@@ -5,6 +5,10 @@ type Props = {
   setRoadWidth: (v: number) => void;
   carSpeed: number;
   setCarSpeed: (v: number) => void;
+  obsSpacing: number;
+  setObsSpacing: (v: number) => void;
+  obsMovingPercent: number;
+  setObsMovingPercent: (v: number) => void;
 };
 
 const SettingsPanel = ({
@@ -12,6 +16,10 @@ const SettingsPanel = ({
   setRoadWidth,
   carSpeed,
   setCarSpeed,
+  obsSpacing,
+  setObsSpacing,
+  obsMovingPercent,
+  setObsMovingPercent,
 }: Props) => {
   return (
     <div className="absolute left-4 top-4 bg-white/80 dark:bg-black/60 p-3 rounded-md shadow-md text-sm">
@@ -37,6 +45,31 @@ const SettingsPanel = ({
           onChange={(e) => setCarSpeed(Number(e.target.value))}
         />
         <div className="w-12 text-right">{Math.round(carSpeed)}</div>
+      </div>
+      <div className="mt-3 text-xs text-muted-foreground">Obstacles</div>
+      <div className="flex items-center gap-2 mt-2">
+        <label className="w-24">Spacing</label>
+        <input
+          id="obs-spacing"
+          type="range"
+          min={100}
+          max={800}
+          value={obsSpacing}
+          onChange={(e) => setObsSpacing(Number(e.target.value))}
+        />
+        <div className="w-12 text-right">{obsSpacing}</div>
+      </div>
+      <div className="flex items-center gap-2 mt-2">
+        <label className="w-24">Moving %</label>
+        <input
+          id="obs-moving"
+          type="range"
+          min={0}
+          max={100}
+          value={obsMovingPercent}
+          onChange={(e) => setObsMovingPercent(Number(e.target.value))}
+        />
+        <div className="w-12 text-right">{obsMovingPercent}%</div>
       </div>
     </div>
   );
