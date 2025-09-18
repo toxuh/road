@@ -3,10 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ensureSegments, getCenterOffsetAtS, type Segment } from "../lib/road";
 import { Car, updateCar } from "../lib/physics";
+import SettingsPanel from "../components/SettingsPanel";
 
 const Home = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [showHelp, setShowHelp] = useState(true);
+  const [roadWidth, setRoadWidth] = useState(520);
+  const [carSpeed, setCarSpeed] = useState(220);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -14,7 +17,12 @@ const Home = () => {
     let raf = 0;
     let last = performance.now();
     const DPR = Math.max(window.devicePixelRatio || 1, 1);
-    const road = { width: 360, laneCount: 2, stripeHeight: 40, stripeGap: 40 };
+    const road = {
+      width: roadWidth,
+      laneCount: 2,
+      stripeHeight: 40,
+      stripeGap: 40,
+    };
     const car: Car = {
       x: 0,
       y: 0,
@@ -28,7 +36,7 @@ const Home = () => {
       angularDamping: 4,
     };
     const segments: Segment[] = [];
-    let totalLength = 0;
+    const totalLengthRef = { value: 0 };
     let pathScroll = 0;
     const keys = { left: false, right: false };
 
@@ -43,32 +51,24 @@ const Home = () => {
       car.y = h * 0.75;
     };
 
-    const pushSegment = () => {
-      const length = 400 + Math.random() * 1000;
-      const curvature = (Math.random() * 0.16 - 0.08) * 0.5;
-      segments.push({ start: totalLength, length, curvature });
-      totalLength += length;
-    };
-
-    const ensureSegments = (needed: number) => {
-      while (totalLength < needed) pushSegment();
-    };
-
-    const getCenterOffsetAtS = (s: number) => {
-      let offset = 0;
-      for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i];
-        if (s >= seg.start + seg.length) {
-          offset += seg.curvature * seg.length;
-          continue;
-        }
-        if (s >= seg.start) {
-          offset += seg.curvature * (s - seg.start);
-          break;
-        }
-        break;
+    const obstacles: { s: number; offset: number; w: number; h: number }[] = [];
+    const ensureObstacles = (sMax: number) => {
+      while (
+        obstacles.length < 100 &&
+        (obstacles.length === 0 || obstacles[obstacles.length - 1].s < sMax)
+      ) {
+        const s =
+          obstacles.length === 0
+            ? pathScroll + 200
+            : obstacles[obstacles.length - 1].s + 200 + Math.random() * 800;
+        const offset = (Math.random() * 2 - 1) * (road.width / 2 - 40);
+        obstacles.push({
+          s,
+          offset,
+          w: 24 + Math.random() * 40,
+          h: 24 + Math.random() * 40,
+        });
       }
-      return offset;
     };
 
     const keyDown = (e: KeyboardEvent) => {
@@ -94,7 +94,8 @@ const Home = () => {
       last = timestamp;
       const w = canvas.width / DPR;
       const h = canvas.height / DPR;
-      ensureSegments(segments, { value: totalLength }, pathScroll + h + 400);
+      ensureSegments(segments, totalLengthRef, pathScroll + h + 400);
+      car.speed = carSpeed;
       const forwardDistance = updateCar(car, keys, dt);
       pathScroll += forwardDistance;
       const centerAtCar = getCenterOffsetAtS(segments, pathScroll);
@@ -129,20 +130,69 @@ const Home = () => {
       ctx.stroke();
       ctx.fillStyle = "#fff";
       const laneWidth = road.width / road.laneCount;
-      for (let lane = 1; lane < road.laneCount; lane++) {
-        const period = road.stripeHeight + road.stripeGap;
-        const sMin = pathScroll + car.y - h;
-        const sMax = pathScroll + car.y;
-        const start = Math.floor(sMin / period) * period;
-        for (let s = start; s < sMax + period; s += period) {
-          const stripeS = s;
-          const stripeY = car.y + pathScroll - stripeS;
-          if (stripeY < -road.stripeHeight) continue;
-          if (stripeY > h) break;
-          const cx = w / 2 + getCenterOffsetAtS(segments, stripeS);
-          const lx = cx + (lane - road.laneCount / 2) * laneWidth - 2;
-          ctx.fillRect(lx, stripeY, 4, road.stripeHeight);
+      const period = road.stripeHeight + road.stripeGap;
+      const sMin = pathScroll + car.y - h;
+      const sMax = pathScroll + car.y;
+      const start = Math.floor(sMin / period) * period;
+      for (let s = start; s < sMax + period; s += period) {
+        const stripeS = s;
+        const stripeY = car.y + pathScroll - stripeS;
+        if (stripeY < -road.stripeHeight) continue;
+        if (stripeY > h) break;
+        const cx = w / 2 + getCenterOffsetAtS(segments, stripeS);
+        const lx = cx - 4;
+        ctx.fillStyle = "#fff700";
+        ctx.fillRect(lx, stripeY, 8, road.stripeHeight);
+      }
+
+      for (let y = 0; y <= h; y += 16) {
+        const s = pathScroll + (car.y - y);
+        const cx = w / 2 + getCenterOffsetAtS(segments, s);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx - 3, y - 3, 6, 6);
+      }
+
+      ensureObstacles(pathScroll + h);
+      for (let i = 0; i < obstacles.length; i++) {
+        const ob = obstacles[i];
+        const cx = w / 2 + getCenterOffsetAtS(segments, ob.s);
+        const ox = cx + ob.offset;
+        const oy = car.y + pathScroll - ob.s;
+        if (oy < -200 || oy > h + 200) continue;
+        ctx.fillStyle = "#ffb703";
+        ctx.fillRect(ox - ob.w / 2, oy - ob.h / 2, ob.w, ob.h);
+        const carLeft = w / 2 + car.x - car.width / 2;
+        const carRight = w / 2 + car.x + car.width / 2;
+        const carTop = car.y - car.height / 2;
+        const carBottom = car.y + car.height / 2;
+        const obLeft = ox - ob.w / 2;
+        const obRight = ox + ob.w / 2;
+        const obTop = oy - ob.h / 2;
+        const obBottom = oy + ob.h / 2;
+        const hit = !(
+          carRight < obLeft ||
+          carLeft > obRight ||
+          carBottom < obTop ||
+          carTop > obBottom
+        );
+        if (hit) {
+          ctx.fillStyle = "rgba(255,0,0,0.6)";
+          ctx.fillRect(0, 0, w, h);
         }
+      }
+
+      const wallLeftX = w / 2 + centerAtCar - road.width / 2;
+      const wallRightX = w / 2 + centerAtCar + road.width / 2;
+      ctx.fillStyle = "#a8dadc";
+      ctx.fillRect(0, 0, Math.max(0, wallLeftX), h);
+      ctx.fillRect(Math.min(w, wallRightX), 0, Math.max(0, w - wallRightX), h);
+      const absXAfterClamp = w / 2 + car.x;
+      const collidedWall =
+        absXAfterClamp <= wallLeftX + car.width / 2 ||
+        absXAfterClamp >= wallRightX - car.width / 2;
+      if (collidedWall) {
+        ctx.fillStyle = "rgba(255,0,0,0.12)";
+        ctx.fillRect(0, 0, w, h);
       }
       const carScreenX = w / 2 + car.x;
       const carScreenY = car.y;
@@ -168,11 +218,17 @@ const Home = () => {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
     };
-  }, []);
+  }, [roadWidth, carSpeed]);
 
   return (
     <div className="fixed inset-0">
       <canvas ref={canvasRef} className="w-full h-full block" />
+      <SettingsPanel
+        roadWidth={roadWidth}
+        setRoadWidth={setRoadWidth}
+        carSpeed={carSpeed}
+        setCarSpeed={setCarSpeed}
+      />
       {showHelp && (
         <div className="absolute top-4 right-4 bg-black/40 text-white rounded-md p-3 text-sm">
           <div className="font-medium">Controls</div>
