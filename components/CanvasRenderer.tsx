@@ -25,6 +25,9 @@ type Props = {
     sizeMin?: number;
     sizeMax?: number;
   };
+  onCrash?: () => void;
+  onDistance?: (meters: number) => void;
+  resetSignal?: number;
 };
 
 const getCarAABB = (cx: number, cy: number, car: Car) => {
@@ -54,7 +57,14 @@ const getCarAABB = (cx: number, cy: number, car: Car) => {
   return { left: minX, right: maxX, top: minY, bottom: maxY };
 };
 
-const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
+const CanvasRenderer = ({
+  roadWidth,
+  carSpeed,
+  obsOpts,
+  onCrash,
+  onDistance,
+  resetSignal,
+}: Props) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -63,6 +73,7 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
     const DPR = Math.max(window.devicePixelRatio || 1, 1);
     let raf = 0;
     let last = performance.now();
+    let crashed = false;
     const road = {
       width: roadWidth,
       laneCount: 2,
@@ -121,6 +132,10 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
       car.speed = carSpeed;
       const forward = updateCar(car, keys, dt);
       pathScroll += forward;
+      if (onDistance) {
+        const meters = Math.floor(pathScroll / 5);
+        onDistance(meters);
+      }
       updateObstacles(obstacles, dt);
       ensureObstacles(
         obstacles,
@@ -218,11 +233,13 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
           if (ob.type === "pickup") {
             obstacles.splice(i, 1);
           } else {
-            ctx.fillStyle = "rgba(255,0,0,0.6)";
-            ctx.fillRect(0, 0, w, h);
+            crashed = true;
+            if (onCrash) onCrash();
+            break;
           }
         }
       }
+      if (crashed) return;
       const centerElev = getElevationAtS(segments, pathScroll);
       const roadShade = Math.max(0.2, 1 - Math.abs(centerElev) / 200);
       const wallLeftX = w / 2 + centerAtCar - road.width / 2;
@@ -252,8 +269,13 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
         w - wallRightX,
         h,
       );
-      if (hitWall || hitWall2)
-        ((ctx.fillStyle = "rgba(255,0,0,0.12)"), ctx.fillRect(0, 0, w, h));
+      if (hitWall || hitWall2) {
+        crashed = true;
+        if (onCrash) onCrash();
+        ctx.fillStyle = "rgba(255,0,0,0.12)";
+        ctx.fillRect(0, 0, w, h);
+        return;
+      }
       ctx.save();
       ctx.translate(w / 2 + car.x, car.y);
       ctx.rotate(car.angle);
