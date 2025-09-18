@@ -1,9 +1,15 @@
-export type Segment = { start: number; length: number; curvature: number };
+export type Segment = {
+  start: number;
+  length: number;
+  curvature: number;
+  widthDelta: number;
+};
 
 export const createSegment = (totalLength: number): Segment => {
   const length = 400 + Math.random() * 1000;
   const curvature = (Math.random() * 0.16 - 0.08) * 0.5;
-  return { start: totalLength, length, curvature };
+  const widthDelta = (Math.random() * 2 - 1) * 40;
+  return { start: totalLength, length, curvature, widthDelta };
 };
 
 export const ensureSegments = (
@@ -33,4 +39,25 @@ export const getCenterOffsetAtS = (segments: Segment[], s: number) => {
     break;
   }
   return offset;
+};
+
+export const getRoadWidthAtS = (
+  segments: Segment[],
+  baseWidth: number,
+  s: number,
+) => {
+  let width = baseWidth;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (s >= seg.start + seg.length) {
+      width += seg.widthDelta;
+      continue;
+    }
+    if (s >= seg.start) {
+      width += seg.widthDelta * ((s - seg.start) / seg.length);
+      break;
+    }
+    break;
+  }
+  return Math.max(200, width);
 };
