@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ensureSegments, getCenterOffsetAtS, type Segment } from "../lib/road";
+import { Car, updateCar } from "../lib/physics";
 
 const Home = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -13,7 +15,7 @@ const Home = () => {
     let last = performance.now();
     const DPR = Math.max(window.devicePixelRatio || 1, 1);
     const road = { width: 360, laneCount: 2, stripeHeight: 40, stripeGap: 40 };
-    const car = {
+    const car: Car = {
       x: 0,
       y: 0,
       width: 40,
@@ -25,7 +27,7 @@ const Home = () => {
       turnAccel: Math.PI * 2,
       angularDamping: 4,
     };
-    const segments: { start: number; length: number; curvature: number }[] = [];
+    const segments: Segment[] = [];
     let totalLength = 0;
     let pathScroll = 0;
     const keys = { left: false, right: false };
@@ -92,17 +94,10 @@ const Home = () => {
       last = timestamp;
       const w = canvas.width / DPR;
       const h = canvas.height / DPR;
-      ensureSegments(pathScroll + h + 400);
-      const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-      const desiredAV = steer * car.maxAngularVelocity;
-      car.angularVelocity +=
-        (desiredAV - car.angularVelocity) * Math.min(1, 8 * dt);
-      car.angularVelocity *= 1 - Math.min(1, car.angularDamping * dt);
-      car.angle += car.angularVelocity * dt;
-      const vx = Math.sin(car.angle) * car.speed * dt;
-      car.x += vx;
-      pathScroll += car.speed * dt;
-      const centerAtCar = getCenterOffsetAtS(pathScroll + car.y);
+      ensureSegments(segments, { value: totalLength }, pathScroll + h + 400);
+      const forwardDistance = updateCar(car, keys, dt);
+      pathScroll += forwardDistance;
+      const centerAtCar = getCenterOffsetAtS(segments, pathScroll);
       const roadLeft = w / 2 + centerAtCar - road.width / 2 + car.width / 2;
       const roadRight = w / 2 + centerAtCar + road.width / 2 - car.width / 2;
       const absX = w / 2 + car.x;
@@ -115,7 +110,8 @@ const Home = () => {
       const rightPoints: { x: number; y: number }[] = [];
       const step = 4;
       for (let y = 0; y <= h; y += step) {
-        const cx = w / 2 + getCenterOffsetAtS(pathScroll + y);
+        const s = pathScroll + (car.y - y);
+        const cx = w / 2 + getCenterOffsetAtS(segments, s);
         leftPoints.push({ x: cx - road.width / 2, y });
         rightPoints.push({ x: cx + road.width / 2, y });
       }
@@ -134,18 +130,16 @@ const Home = () => {
       ctx.fillStyle = "#fff";
       const laneWidth = road.width / road.laneCount;
       for (let lane = 1; lane < road.laneCount; lane++) {
-        for (
-          let s =
-            Math.floor(pathScroll / (road.stripeHeight + road.stripeGap)) *
-            (road.stripeHeight + road.stripeGap);
-          s < pathScroll + h + 200;
-          s += road.stripeHeight + road.stripeGap
-        ) {
+        const period = road.stripeHeight + road.stripeGap;
+        const sMin = pathScroll + car.y - h;
+        const sMax = pathScroll + car.y;
+        const start = Math.floor(sMin / period) * period;
+        for (let s = start; s < sMax + period; s += period) {
           const stripeS = s;
-          const stripeY = stripeS - pathScroll;
+          const stripeY = car.y + pathScroll - stripeS;
           if (stripeY < -road.stripeHeight) continue;
           if (stripeY > h) break;
-          const cx = w / 2 + getCenterOffsetAtS(stripeS + lane * 0);
+          const cx = w / 2 + getCenterOffsetAtS(segments, stripeS);
           const lx = cx + (lane - road.laneCount / 2) * laneWidth - 2;
           ctx.fillRect(lx, stripeY, 4, road.stripeHeight);
         }
