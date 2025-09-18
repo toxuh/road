@@ -1,1 +1,0 @@
-Write only uncommented code. Use arrow functions. Use prettier after finishing editing each file. Structure your code, adhere to a maintainable and extensible architecture. Use backend layers (services, repositories, models). Install shadcn components if necessary. Stack is NextJS (15+), React, TypeScript (5+), Tailwind (4+), shadcn.ui
