@@ -15,6 +15,7 @@ import {
 } from "../lib/obstacles";
 import { rectsCollideSAT } from "../lib/collision";
 import { getElevationAtS } from "../lib/road";
+import { createAgent } from "../lib/ai";
 
 type Props = {
   roadWidth: number;
@@ -31,6 +32,13 @@ type Props = {
   onCrash?: () => void;
   onDistance?: (meters: number) => void;
   resetSignal?: number;
+  aiDrive?: boolean;
+  aiTrain?: boolean;
+  onStats?: (s: {
+    episodes: number;
+    avgReward: number;
+    lastReward: number;
+  }) => void;
 };
 
 const CanvasRenderer = ({
@@ -40,6 +48,9 @@ const CanvasRenderer = ({
   onCrash,
   onDistance,
   resetSignal,
+  aiDrive,
+  aiTrain,
+  onStats,
 }: Props) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
@@ -73,6 +84,16 @@ const CanvasRenderer = ({
     let pathScroll = 0;
     const keys = { left: false, right: false };
     const obstacles: Obstacle[] = [];
+    const agent = createAgent();
+    let episodeBuffer: { features: number[]; action: number }[] = [];
+    let episodes = 0;
+    let totalReward = 0;
+    let lastReward = 0;
+    let saveTimer: number | null = null;
+    agent.loadFromServer().then(() => {});
+    if (obsOpts && typeof window !== "undefined") {
+      saveTimer = window.setInterval(() => agent.saveToServer(), 15000);
+    }
 
     const resize = () => {
       const w = window.innerWidth;
@@ -106,8 +127,26 @@ const CanvasRenderer = ({
       const h = canvas.height / DPR;
       ensureSegments(segments, totalLengthRef, pathScroll + h + 400);
       car.speed = carSpeed;
+      let steerInput = 0;
+      const features = [
+        car.x,
+        Math.sin(car.angle),
+        Math.cos(car.angle),
+        car.angularVelocity,
+        car.speed,
+        pathScroll % 100,
+      ];
+      if (aiDrive) {
+        steerInput = agent.predict(features);
+      } else {
+        steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      }
+      // apply steer
+      car.angularVelocity +=
+        (steerInput - car.angularVelocity) * Math.min(1, 8 * dt);
       const forward = updateCar(car, keys, dt);
       pathScroll += forward;
+      episodeBuffer.push({ features, action: steerInput });
       if (onDistance) {
         const meters = Math.floor(pathScroll / 5);
         onDistance(meters);
@@ -214,6 +253,22 @@ const CanvasRenderer = ({
             obstacles.splice(i, 1);
           } else {
             crashed = true;
+            lastReward = -1;
+            if (aiTrain) {
+              for (let t = 0; t < episodeBuffer.length; t++) {
+                const e = episodeBuffer[t];
+                const r = -1 * (1 - t / episodeBuffer.length);
+                agent.update(e.features, e.action, r);
+              }
+              episodes++;
+              totalReward += -1;
+              if (onStats)
+                onStats({
+                  episodes,
+                  avgReward: totalReward / episodes,
+                  lastReward,
+                });
+            }
             if (onCrash) onCrash();
             break;
           }
@@ -249,6 +304,22 @@ const CanvasRenderer = ({
       );
       if (hitWall || hitWall2) {
         crashed = true;
+        lastReward = -1;
+        if (aiTrain) {
+          for (let t = 0; t < episodeBuffer.length; t++) {
+            const e = episodeBuffer[t];
+            const r = -1 * (1 - t / episodeBuffer.length);
+            agent.update(e.features, e.action, r);
+          }
+          episodes++;
+          totalReward += -1;
+          if (onStats)
+            onStats({
+              episodes,
+              avgReward: totalReward / episodes,
+              lastReward,
+            });
+        }
         if (onCrash) onCrash();
         ctx.fillStyle = "rgba(255,0,0,0.12)";
         ctx.fillRect(0, 0, w, h);
@@ -275,8 +346,20 @@ const CanvasRenderer = ({
       window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
+      if (saveTimer) clearInterval(saveTimer);
+      agent.saveToServer().then(() => {});
     };
-  }, [roadWidth, carSpeed, resetSignal, obsOpts, onCrash, onDistance]);
+  }, [
+    roadWidth,
+    carSpeed,
+    resetSignal,
+    obsOpts,
+    onCrash,
+    onDistance,
+    aiDrive,
+    aiTrain,
+    onStats,
+  ]);
 
   return <canvas ref={ref} className="w-full h-full block" />;
 };

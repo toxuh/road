@@ -10,6 +10,13 @@ const Home = () => {
   const [showHelp, setShowHelp] = useState(true);
   const [obsSpacing, setObsSpacing] = useState(400);
   const [obsMovingPercent, setObsMovingPercent] = useState(25);
+  const [aiDrive, setAiDrive] = useState(false);
+  const [aiTrain, setAiTrain] = useState(false);
+  const [aiStats, setAiStats] = useState({
+    episodes: 0,
+    avgReward: 0,
+    lastReward: 0,
+  });
   const [gameOver, setGameOver] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const [meters, setMeters] = useState(0);
@@ -32,6 +39,9 @@ const Home = () => {
         onCrash={onCrash}
         onDistance={onDistance}
         resetSignal={resetCount}
+        aiDrive={aiDrive}
+        aiTrain={aiTrain}
+        onStats={(s: any) => setAiStats(s)}
       />
       <SettingsPanel
         roadWidth={roadWidth}
@@ -42,7 +52,18 @@ const Home = () => {
         setObsSpacing={setObsSpacing}
         obsMovingPercent={obsMovingPercent}
         setObsMovingPercent={setObsMovingPercent}
+        aiDrive={aiDrive}
+        setAiDrive={setAiDrive}
+        aiTrain={aiTrain}
+        setAiTrain={setAiTrain}
       />
+      <div className="absolute right-4 top-4 bg-black/60 text-white rounded-md px-3 py-2 text-sm">
+        <div className="text-xs">AI episodes: {aiStats.episodes}</div>
+        <div className="text-xs">
+          avg reward: {aiStats.avgReward.toFixed(2)}
+        </div>
+        <div className="text-xs">last: {aiStats.lastReward.toFixed(2)}</div>
+      </div>
       <div className="absolute left-1/2 -translate-x-1/2 top-4 bg-black/60 text-white rounded-md px-3 py-1 text-sm">
         Distance: {meters} m
       </div>

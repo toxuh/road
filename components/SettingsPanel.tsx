@@ -9,6 +9,10 @@ type Props = {
   setObsSpacing: (v: number) => void;
   obsMovingPercent: number;
   setObsMovingPercent: (v: number) => void;
+  aiDrive: boolean;
+  setAiDrive: (v: boolean) => void;
+  aiTrain: boolean;
+  setAiTrain: (v: boolean) => void;
 };
 
 const SettingsPanel = ({
@@ -20,6 +24,10 @@ const SettingsPanel = ({
   setObsSpacing,
   obsMovingPercent,
   setObsMovingPercent,
+  aiDrive,
+  setAiDrive,
+  aiTrain,
+  setAiTrain,
 }: Props) => {
   return (
     <div className="absolute left-4 top-4 bg-white/80 dark:bg-black/60 p-3 rounded-md shadow-md text-sm">
@@ -74,11 +82,21 @@ const SettingsPanel = ({
       <div className="mt-3 text-xs">AI</div>
       <div className="flex items-center gap-2 mt-2">
         <label className="w-24">AI Drive</label>
-        <input id="ai-drive" type="checkbox" />
+        <input
+          id="ai-drive"
+          type="checkbox"
+          checked={aiDrive}
+          onChange={(e) => setAiDrive(e.target.checked)}
+        />
       </div>
       <div className="flex items-center gap-2 mt-2">
         <label className="w-24">Train</label>
-        <input id="ai-train" type="checkbox" />
+        <input
+          id="ai-train"
+          type="checkbox"
+          checked={aiTrain}
+          onChange={(e) => setAiTrain(e.target.checked)}
+        />
       </div>
     </div>
   );
