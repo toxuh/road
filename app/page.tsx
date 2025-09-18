@@ -179,11 +179,13 @@ const Home = () => {
   return (
     <div className="fixed inset-0">
       <canvas ref={canvasRef} className="w-full h-full block" />
-      <div className="absolute top-4 right-4 bg-black/40 text-white rounded-md p-3 text-sm">
-        <div className="font-medium">Controls</div>
-        <div className="mt-2">ArrowLeft / ArrowRight to steer</div>
-        <div className="mt-1">? to toggle help</div>
-      </div>
+      {showHelp && (
+        <div className="absolute top-4 right-4 bg-black/40 text-white rounded-md p-3 text-sm">
+          <div className="font-medium">Controls</div>
+          <div className="mt-2">ArrowLeft / ArrowRight to steer</div>
+          <div className="mt-1">? to toggle help</div>
+        </div>
+      )}
     </div>
   );
 };
