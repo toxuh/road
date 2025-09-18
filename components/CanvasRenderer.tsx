@@ -141,10 +141,7 @@ const CanvasRenderer = ({
       } else {
         steerInput = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       }
-      // apply steer
-      car.angularVelocity +=
-        (steerInput - car.angularVelocity) * Math.min(1, 8 * dt);
-      const forward = updateCar(car, keys, dt);
+      const forward = updateCar(car, steerInput, dt);
       pathScroll += forward;
       episodeBuffer.push({ features, action: steerInput });
       if (onDistance) {

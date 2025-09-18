@@ -11,12 +11,7 @@ export type Car = {
   angularDamping: number;
 };
 
-export const updateCar = (
-  car: Car,
-  keys: { left: boolean; right: boolean },
-  dt: number,
-) => {
-  const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+export const updateCar = (car: Car, steer: number, dt: number) => {
   const desiredAV = steer * car.maxAngularVelocity;
   car.angularVelocity +=
     (desiredAV - car.angularVelocity) * Math.min(1, 8 * dt);
