@@ -53,6 +53,20 @@ const CanvasRenderer = ({
   onStats,
 }: Props) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const crashRef = useRef(onCrash);
+  const distanceRef = useRef(onDistance);
+  const statsRef = useRef(onStats);
+
+  useEffect(() => {
+    crashRef.current = onCrash;
+  }, [onCrash]);
+  useEffect(() => {
+    distanceRef.current = onDistance;
+  }, [onDistance]);
+  useEffect(() => {
+    statsRef.current = onStats;
+  }, [onStats]);
+
 
   useEffect(() => {
     const canvas = ref.current!;
@@ -85,14 +99,22 @@ const CanvasRenderer = ({
     const keys = { left: false, right: false };
     const obstacles: Obstacle[] = [];
     const agent = createAgent();
-    let episodeBuffer: { features: number[]; action: number }[] = [];
+    const episodeBuffer: { features: number[]; action: number; forward: number; minRay: number }[] = [];
     let episodes = 0;
     let totalReward = 0;
     let lastReward = 0;
+    const recentRewards: number[] = [];
+
     let saveTimer: number | null = null;
     agent.loadFromServer().then(() => {});
     if (obsOpts && typeof window !== "undefined") {
-      saveTimer = window.setInterval(() => agent.saveToServer(), 15000);
+      saveTimer = window.setInterval(() => {
+        const avg = episodes > 0 ? totalReward / episodes : 0;
+        agent.saveToServer({
+          stats: { episodes, avgReward: avg, lastReward, recentRewards },
+          sensors: { rayAngles: [-0.5, -0.25, 0, 0.25, 0.5], rangeS: 300, stepS: 5 },
+        });
+      }, 15000);
     }
 
     const resize = () => {
@@ -128,6 +150,61 @@ const CanvasRenderer = ({
       ensureSegments(segments, totalLengthRef, pathScroll + h + 400);
       car.speed = carSpeed;
       let steerInput = 0;
+      // LIDAR-like pseudo sensors in front of the car
+      const centerNow = getCenterOffsetAtS(segments, pathScroll);
+      const leftMargin = road.width / 2 + car.x;
+      const rightMargin = road.width / 2 - car.x;
+      const leftNorm = Math.max(0, Math.min(1, leftMargin / (road.width / 2)));
+      const rightNorm = Math.max(0, Math.min(1, rightMargin / (road.width / 2)));
+      const worldX0 = centerNow + car.x;
+      const rayAngles = [-0.5, -0.25, 0, 0.25, 0.5]; // radians ~ [-28.6°, -14.3°, 0°, 14.3°, 28.6°]
+      const effAngles = rayAngles.map((a) => a + car.angle);
+
+      const rangeS = 300; // ~60m ahead (5 px per meter assumption)
+      const stepS = 5;
+      const sensors: number[] = [];
+      const rayDists: number[] = [];
+      for (let r = 0; r < rayAngles.length; r++) {
+        const rayAngle = effAngles[r];
+        const cosA = Math.cos(rayAngle);
+        const sinA = Math.sin(rayAngle);
+        let hit = false;
+        let hitDist = rangeS;
+        for (let d = stepS; d <= rangeS; d += stepS) {
+          // Ray marching: advance along the actual ray direction
+          const rayX = worldX0 + sinA * d; // lateral position along ray
+          const rayS = pathScroll + cosA * d; // forward position along ray
+          const center2 = getCenterOffsetAtS(segments, rayS);
+          const rw2 = getRoadWidthAtS(segments, road.width, rayS);
+          const latRel = rayX - center2;
+          if (Math.abs(latRel) > rw2 / 2) {
+            hit = true;
+            hitDist = d;
+            break;
+          }
+          for (let k = 0; k < obstacles.length; k++) {
+            const ob = obstacles[k];
+            const cxOb = getCenterOffsetAtS(segments, ob.s) + ob.offset;
+            const dxO = rayX - cxOb; // lateral diff to obstacle center
+            const dyO = rayS - ob.s; // forward diff to obstacle center
+            const aO = ob.angle ?? 0;
+            const cosO = Math.cos(aO);
+            const sinO = Math.sin(aO);
+            // transform point into obstacle's local (rotated) frame
+            const rx = dxO * cosO + dyO * sinO;
+            const ry = -dxO * sinO + dyO * cosO;
+            if (Math.abs(rx) <= ob.w / 2 && Math.abs(ry) <= ob.h / 2) {
+              hit = true;
+              hitDist = d;
+              break;
+            }
+          }
+          if (hit) break;
+        }
+        sensors.push(hitDist / rangeS);
+        rayDists.push(hitDist);
+      }
+      const minRay = Math.min(...sensors);
       const features = [
         car.x,
         Math.sin(car.angle),
@@ -135,6 +212,9 @@ const CanvasRenderer = ({
         car.angularVelocity,
         car.speed,
         pathScroll % 100,
+        leftNorm,
+        rightNorm,
+        ...sensors,
       ];
       if (aiDrive) {
         steerInput = agent.predict(features);
@@ -143,10 +223,10 @@ const CanvasRenderer = ({
       }
       const forward = updateCar(car, steerInput, dt);
       pathScroll += forward;
-      episodeBuffer.push({ features, action: steerInput });
-      if (onDistance) {
+      episodeBuffer.push({ features, action: steerInput, forward, minRay });
+      if (distanceRef.current) {
         const meters = Math.floor(pathScroll / 5);
-        onDistance(meters);
+        distanceRef.current(meters);
       }
       updateObstacles(obstacles, dt);
       ensureObstacles(
@@ -250,27 +330,57 @@ const CanvasRenderer = ({
             obstacles.splice(i, 1);
           } else {
             crashed = true;
-            lastReward = -1;
             if (aiTrain) {
-              for (let t = 0; t < episodeBuffer.length; t++) {
+              const len = episodeBuffer.length;
+              let episodeSum = 0;
+              for (let t = 0; t < len; t++) {
                 const e = episodeBuffer[t];
-                const r = -1 * (1 - t / episodeBuffer.length);
+                const r = 0.004 * e.forward + 0.002 * e.minRay - 1 * (1 - t / len);
+                episodeSum += r;
                 agent.update(e.features, e.action, r);
               }
               episodes++;
-              totalReward += -1;
-              if (onStats)
-                onStats({
+              lastReward = episodeSum;
+              totalReward += episodeSum;
+              recentRewards.push(episodeSum);
+              if (recentRewards.length > 100) recentRewards.shift();
+              if (statsRef.current)
+                statsRef.current({
                   episodes,
                   avgReward: totalReward / episodes,
                   lastReward,
                 });
             }
-            if (onCrash) onCrash();
+            if (crashRef.current) crashRef.current();
             break;
           }
         }
       }
+
+      // visualize sensor rays as thin lines
+      if (!crashed && (aiDrive || aiTrain)) {
+        const sx0 = w / 2 + worldX0;
+        const sy0 = car.y;
+        for (let r = 0; r < rayAngles.length; r++) {
+          const d = rayDists[r] ?? rangeS;
+          const rayAngle = effAngles[r];
+          const rayX = worldX0 + Math.sin(rayAngle) * d;
+          const rayS = pathScroll + Math.cos(rayAngle) * d;
+          const sx1 = w / 2 + rayX;
+          const sy1 = car.y + pathScroll - rayS;
+          const v = sensors[r] ?? 1; // 1 = far/green, 0 = near/red
+          let color = "rgba(0,200,0,0.8)";
+          if (v < 0.33) color = "rgba(220,50,47,0.9)"; // red
+          else if (v < 0.66) color = "rgba(255,165,0,0.9)"; // orange
+          ctx.beginPath();
+          ctx.moveTo(sx0, sy0);
+          ctx.lineTo(sx1, sy1);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
       if (crashed) return;
       const wallLeftX = w / 2 + centerAtCar - road.width / 2;
       const wallRightX = w / 2 + centerAtCar + road.width / 2;
@@ -301,23 +411,28 @@ const CanvasRenderer = ({
       );
       if (hitWall || hitWall2) {
         crashed = true;
-        lastReward = -1;
         if (aiTrain) {
-          for (let t = 0; t < episodeBuffer.length; t++) {
+          const len = episodeBuffer.length;
+          let episodeSum = 0;
+          for (let t = 0; t < len; t++) {
             const e = episodeBuffer[t];
-            const r = -1 * (1 - t / episodeBuffer.length);
+            const r = 0.004 * e.forward + 0.002 * e.minRay - 1 * (1 - t / len);
+            episodeSum += r;
             agent.update(e.features, e.action, r);
           }
           episodes++;
-          totalReward += -1;
-          if (onStats)
-            onStats({
+          lastReward = episodeSum;
+          totalReward += episodeSum;
+          recentRewards.push(episodeSum);
+          if (recentRewards.length > 100) recentRewards.shift();
+          if (statsRef.current)
+            statsRef.current({
               episodes,
               avgReward: totalReward / episodes,
               lastReward,
             });
         }
-        if (onCrash) onCrash();
+        if (crashRef.current) crashRef.current();
         ctx.fillStyle = "rgba(255,0,0,0.12)";
         ctx.fillRect(0, 0, w, h);
         return;
@@ -344,18 +459,21 @@ const CanvasRenderer = ({
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       if (saveTimer) clearInterval(saveTimer);
-      agent.saveToServer().then(() => {});
+      {
+        const avg = episodes > 0 ? totalReward / episodes : 0;
+        agent.saveToServer({
+          stats: { episodes, avgReward: avg, lastReward, recentRewards },
+          sensors: { rayAngles: [-0.5, -0.25, 0, 0.25, 0.5], rangeS: 300, stepS: 5 },
+        }).then(() => {});
+      }
     };
   }, [
     roadWidth,
     carSpeed,
     resetSignal,
     obsOpts,
-    onCrash,
-    onDistance,
     aiDrive,
     aiTrain,
-    onStats,
   ]);
 
   return <canvas ref={ref} className="w-full h-full block" />;

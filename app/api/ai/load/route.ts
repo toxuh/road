@@ -7,7 +7,8 @@ export const GET = async () => {
     const p = path.join(process.cwd(), "data/ai-weights.json");
     const raw = await readFile(p, "utf8");
     return NextResponse.json(JSON.parse(raw));
-  } catch (e) {
-    return NextResponse.json({ weights: [0, 0, 0, 0], lr: 0.002 });
+  } catch {
+    // Fallback: return empty object so client keeps its own defaults
+    return NextResponse.json({});
   }
 };

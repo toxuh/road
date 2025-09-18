@@ -1,8 +1,13 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import SettingsPanel from "../components/SettingsPanel";
 import CanvasRenderer from "../components/CanvasRenderer";
+interface AiStats {
+  episodes: number;
+  avgReward: number;
+  lastReward: number;
+}
 
 const Home = () => {
   const [roadWidth, setRoadWidth] = useState(520);
@@ -12,16 +17,37 @@ const Home = () => {
   const [obsMovingPercent, setObsMovingPercent] = useState(25);
   const [aiDrive, setAiDrive] = useState(false);
   const [aiTrain, setAiTrain] = useState(false);
-  const [aiStats, setAiStats] = useState({
+  const [aiStats, setAiStats] = useState<AiStats>({
     episodes: 0,
     avgReward: 0,
     lastReward: 0,
   });
+  const obsOptsMemo = useMemo(
+    () => ({ spacing: obsSpacing, movingProb: obsMovingPercent / 100 }),
+    [obsSpacing, obsMovingPercent],
+  );
+  const handleStats = useCallback((s: AiStats) => {
+    setAiStats((prev) => {
+      const newEpisodes = prev.episodes + 1;
+      const totalReward = prev.avgReward * prev.episodes + s.lastReward;
+      const newAvg = totalReward / newEpisodes;
+      return { episodes: newEpisodes, avgReward: newAvg, lastReward: s.lastReward };
+    });
+  }, []);
   const [gameOver, setGameOver] = useState(false);
   const [resetCount, setResetCount] = useState(0);
   const [meters, setMeters] = useState(0);
-  const onCrash = useCallback(() => setGameOver(true), []);
   const onDistance = useCallback((m: number) => setMeters(m), []);
+
+  const onCrash = useCallback(() => {
+    if (aiDrive && aiTrain) {
+      // full-auto learning: reset immediately without showing modal
+      setResetCount((c) => c + 1);
+      setMeters(0);
+      return;
+    }
+    setGameOver(true);
+  }, [aiDrive, aiTrain]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,13 +61,13 @@ const Home = () => {
       <CanvasRenderer
         roadWidth={roadWidth}
         carSpeed={carSpeed}
-        obsOpts={{ spacing: obsSpacing, movingProb: obsMovingPercent / 100 }}
+        obsOpts={obsOptsMemo}
         onCrash={onCrash}
         onDistance={onDistance}
         resetSignal={resetCount}
         aiDrive={aiDrive}
         aiTrain={aiTrain}
-        onStats={(s: any) => setAiStats(s)}
+        onStats={handleStats}
       />
       <SettingsPanel
         roadWidth={roadWidth}
@@ -83,13 +109,6 @@ const Home = () => {
               Reset
             </button>
           </div>
-        </div>
-      )}
-      {showHelp && (
-        <div className="absolute top-4 right-4 bg-black/40 text-white rounded-md p-3 text-sm">
-          <div className="font-medium">Controls</div>
-          <div className="mt-2">ArrowLeft / ArrowRight to steer</div>
-          <div className="mt-1">? to toggle help</div>
         </div>
       )}
     </div>

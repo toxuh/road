@@ -10,7 +10,7 @@ export const POST = async (req: Request) => {
     const p = path.join(dir, "ai-weights.json");
     await writeFile(p, JSON.stringify(body, null, 2), "utf8");
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    return NextResponse.json({ ok: false, error: String(e) });
+  } catch {
+    return NextResponse.json({ ok: false, error: "write error" });
   }
 };
