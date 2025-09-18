@@ -12,6 +12,8 @@ import {
   updateObstacles,
   type Obstacle,
 } from "../lib/obstacles";
+import { rectsCollideSAT } from "../lib/collision";
+import { getElevationAtS } from "../lib/road";
 
 type Props = {
   roadWidth: number;
@@ -187,25 +189,50 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
         if (oy < -200 || oy > h + 200) continue;
         ctx.fillStyle = "#ffb703";
         ctx.fillRect(ox - ob.w / 2, oy - ob.h / 2, ob.w, ob.h);
-        const carAABB = getCarAABB(w / 2 + car.x, car.y, car);
-        const hit = !(
-          carAABB.right < ox - ob.w / 2 ||
-          carAABB.left > ox + ob.w / 2 ||
-          carAABB.bottom < oy - ob.h / 2 ||
-          carAABB.top > oy + ob.h / 2
+        const hit = rectsCollideSAT(
+          w / 2 + car.x,
+          car.y,
+          car.angle,
+          car.width,
+          car.height,
+          ox,
+          oy,
+          ob.w,
+          ob.h,
         );
         if (hit)
           ((ctx.fillStyle = "rgba(255,0,0,0.6)"), ctx.fillRect(0, 0, w, h));
       }
+      const centerElev = getElevationAtS(segments, pathScroll);
+      const roadShade = Math.max(0.2, 1 - Math.abs(centerElev) / 200);
       const wallLeftX = w / 2 + centerAtCar - road.width / 2;
       const wallRightX = w / 2 + centerAtCar + road.width / 2;
       ctx.fillStyle = "#a8dadc";
       ctx.fillRect(0, 0, Math.max(0, wallLeftX), h);
       ctx.fillRect(Math.min(w, wallRightX), 0, Math.max(0, w - wallRightX), h);
-      const carAABB2 = getCarAABB(w / 2 + car.x, car.y, car);
-      const collidedWall =
-        carAABB2.left <= wallLeftX || carAABB2.right >= wallRightX;
-      if (collidedWall)
+      const hitWall = rectsCollideSAT(
+        w / 2 + car.x,
+        car.y,
+        car.angle,
+        car.width,
+        car.height,
+        wallLeftX / 2,
+        car.y,
+        wallLeftX,
+        h,
+      );
+      const hitWall2 = rectsCollideSAT(
+        w / 2 + car.x,
+        car.y,
+        car.angle,
+        car.width,
+        car.height,
+        (wallRightX + w) / 2,
+        car.y,
+        w - wallRightX,
+        h,
+      );
+      if (hitWall || hitWall2)
         ((ctx.fillStyle = "rgba(255,0,0,0.12)"), ctx.fillRect(0, 0, w, h));
       ctx.save();
       ctx.translate(w / 2 + car.x, car.y);

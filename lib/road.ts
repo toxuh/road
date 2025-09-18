@@ -3,13 +3,15 @@ export type Segment = {
   length: number;
   curvature: number;
   widthDelta: number;
+  elevationDelta: number;
 };
 
 export const createSegment = (totalLength: number): Segment => {
   const length = 400 + Math.random() * 1000;
   const curvature = (Math.random() * 0.16 - 0.08) * 0.5;
   const widthDelta = (Math.random() * 2 - 1) * 40;
-  return { start: totalLength, length, curvature, widthDelta };
+  const elevationDelta = (Math.random() * 2 - 1) * 40;
+  return { start: totalLength, length, curvature, widthDelta, elevationDelta };
 };
 
 export const ensureSegments = (
@@ -60,4 +62,21 @@ export const getRoadWidthAtS = (
     break;
   }
   return Math.max(200, width);
+};
+
+export const getElevationAtS = (segments: Segment[], s: number) => {
+  let elev = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (s >= seg.start + seg.length) {
+      elev += seg.elevationDelta;
+      continue;
+    }
+    if (s >= seg.start) {
+      elev += seg.elevationDelta * ((s - seg.start) / seg.length);
+      break;
+    }
+    break;
+  }
+  return elev;
 };
