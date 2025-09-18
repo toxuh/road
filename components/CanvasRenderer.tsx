@@ -298,7 +298,15 @@ const CanvasRenderer = ({
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
     };
-  }, [roadWidth, carSpeed]);
+  }, [
+    roadWidth,
+    carSpeed,
+    resetSignal,
+    obsOpts?.spacing,
+    obsOpts?.movingProb,
+    obsOpts?.sizeMin,
+    obsOpts?.sizeMax,
+  ]);
 
   return <canvas ref={ref} className="w-full h-full block" />;
 };
