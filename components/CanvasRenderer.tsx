@@ -181,14 +181,28 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(cx - 2, y - dashH / 2, 4, dashH);
       }
-      for (let i = 0; i < obstacles.length; i++) {
+      for (let i = obstacles.length - 1; i >= 0; i--) {
         const ob = obstacles[i];
         const cx = w / 2 + getCenterOffsetAtS(segments, ob.s);
         const ox = cx + ob.offset;
         const oy = car.y + pathScroll - ob.s;
-        if (oy < -200 || oy > h + 200) continue;
-        ctx.fillStyle = "#ffb703";
-        ctx.fillRect(ox - ob.w / 2, oy - ob.h / 2, ob.w, ob.h);
+        if (oy < -400 || oy > h + 400) continue;
+        if (ob.type === "rotating") {
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.rotate(ob.angle ?? 0);
+          ctx.fillStyle = "#ff7b00";
+          ctx.fillRect(-ob.w / 2, -ob.h / 2, ob.w, ob.h);
+          ctx.restore();
+        } else if (ob.type === "pickup") {
+          ctx.fillStyle = "#00d4ff";
+          ctx.beginPath();
+          ctx.arc(ox, oy, Math.max(6, ob.w / 3), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "#ffb703";
+          ctx.fillRect(ox - ob.w / 2, oy - ob.h / 2, ob.w, ob.h);
+        }
         const hit = rectsCollideSAT(
           w / 2 + car.x,
           car.y,
@@ -200,8 +214,14 @@ const CanvasRenderer = ({ roadWidth, carSpeed, obsOpts }: Props) => {
           ob.w,
           ob.h,
         );
-        if (hit)
-          ((ctx.fillStyle = "rgba(255,0,0,0.6)"), ctx.fillRect(0, 0, w, h));
+        if (hit) {
+          if (ob.type === "pickup") {
+            obstacles.splice(i, 1);
+          } else {
+            ctx.fillStyle = "rgba(255,0,0,0.6)";
+            ctx.fillRect(0, 0, w, h);
+          }
+        }
       }
       const centerElev = getElevationAtS(segments, pathScroll);
       const roadShade = Math.max(0.2, 1 - Math.abs(centerElev) / 200);
