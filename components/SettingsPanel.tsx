@@ -71,6 +71,15 @@ const SettingsPanel = ({
         />
         <div className="w-12 text-right">{obsMovingPercent}%</div>
       </div>
+      <div className="mt-3 text-xs">AI</div>
+      <div className="flex items-center gap-2 mt-2">
+        <label className="w-24">AI Drive</label>
+        <input id="ai-drive" type="checkbox" />
+      </div>
+      <div className="flex items-center gap-2 mt-2">
+        <label className="w-24">Train</label>
+        <input id="ai-train" type="checkbox" />
+      </div>
     </div>
   );
 };
